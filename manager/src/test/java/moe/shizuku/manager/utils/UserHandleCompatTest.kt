@@ -1,6 +1,8 @@
 package moe.shizuku.manager.utils
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UserHandleCompatTest {
@@ -26,5 +28,26 @@ class UserHandleCompatTest {
 
         assertEquals(100, UserHandleCompat.getUserId(10010456))
         assertEquals(10456, UserHandleCompat.getAppId(10010456))
+    }
+
+    @Test
+    fun standardDeviceTreatsOnlyUserZeroAsPrimary() {
+        assertTrue(UserHandleCompat.isPrimaryUser(0, false, false, null))
+        assertFalse(UserHandleCompat.isPrimaryUser(10, false, false, true))
+        assertFalse(UserHandleCompat.isPrimaryUser(10, false, true, null))
+    }
+
+    @Test
+    fun headlessSystemUserModeTreatsMainUserAsPrimary() {
+        assertTrue(UserHandleCompat.isPrimaryUser(10, true, false, true))
+        assertFalse(UserHandleCompat.isPrimaryUser(0, true, false, null))
+        assertFalse(UserHandleCompat.isPrimaryUser(11, true, true, null))
+    }
+
+    @Test
+    fun headlessSystemUserModeExcludesSecondHumanUser() {
+        assertFalse(UserHandleCompat.isPrimaryUser(11, true, false, false))
+        // Without a main user signal every full user still qualifies.
+        assertTrue(UserHandleCompat.isPrimaryUser(11, true, false, null))
     }
 }

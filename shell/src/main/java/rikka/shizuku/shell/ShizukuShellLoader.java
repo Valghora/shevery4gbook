@@ -12,6 +12,7 @@ import android.os.Looper;
 import android.os.Parcel;
 import android.os.RemoteException;
 import android.os.ServiceManager;
+import android.os.SystemProperties;
 import android.system.Os;
 import android.text.TextUtils;
 
@@ -50,6 +51,20 @@ public class ShizukuShellLoader {
         }
     };
 
+    private static int targetUserId() {
+        boolean headless = SystemProperties.getBoolean("ro.fw.mu.headless_system_user", false);
+        return ShellUserTarget.targetUserId(Os.getuid(), headless, headless ? currentUserId() : -1);
+    }
+
+    private static int currentUserId() {
+        try {
+            Object result = Class.forName("android.app.ActivityManager").getMethod("getCurrentUser").invoke(null);
+            return result instanceof Integer ? (Integer) result : -1;
+        } catch (Throwable tr) {
+            return -1;
+        }
+    }
+
     private static void requestForBinder() throws RemoteException {
         Bundle data = new Bundle();
         data.putBinder("binder", receiverBinder);
@@ -59,6 +74,7 @@ public class ShizukuShellLoader {
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 .putExtra("data", data);
 
+        int userId = targetUserId();
         IBinder amBinder = ServiceManager.getService("activity");
         IActivityManager am;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -74,7 +90,7 @@ public class ShizukuShellLoader {
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         .putExtra("data", data);
-                am.startActivityAsUser(null, callingPackage, activityIntent, null, null, null, 0, 0, null, null, Os.getuid() / 100000);
+                am.startActivityAsUser(null, callingPackage, activityIntent, null, null, null, 0, 0, null, null, userId);
             } else if (Build.VERSION.SDK_INT >= 30) {
                 java.lang.reflect.Method method = findBroadcastMethod(am);
                 if (method == null) {
@@ -87,10 +103,14 @@ public class ShizukuShellLoader {
                 args[2] = intent;
                 int intIndex = 0;
                 int booleanIndex = 0;
+                int userIdIndex = ShellUserTarget.userIdParameterIndex(paramTypes);
                 for (int i = 3; i < paramTypes.length; i++) {
                     Class<?> t = paramTypes[i];
                     if (t == boolean.class) {
                         args[i] = booleanIndex++ == 0;
+                    } else if (i == userIdIndex) {
+                        args[i] = userId;
+                        intIndex++;
                     } else if (t == int.class) {
                         args[i] = isAppOpParameter(paramTypes, i, intIndex) ? -1 : 0;
                         intIndex++;
@@ -107,7 +127,7 @@ public class ShizukuShellLoader {
                 }
             } else {
                 am.broadcastIntent(null, intent, null, null, 0, null, null,
-                        null, -1, null, true, false, 0);
+                        null, -1, null, true, false, userId);
             }
         } catch (Throwable e) {
             if ((Build.VERSION.SDK_INT != Build.VERSION_CODES.O && Build.VERSION.SDK_INT != Build.VERSION_CODES.O_MR1)
@@ -127,7 +147,7 @@ public class ShizukuShellLoader {
                     "Request binder from Shizuku"
             );
 
-            am.startActivityAsUser(null, callingPackage, activityIntent, null, null, null, 0, 0, null, null, Os.getuid() / 100000);
+            am.startActivityAsUser(null, callingPackage, activityIntent, null, null, null, 0, 0, null, null, userId);
         }
     }
 
